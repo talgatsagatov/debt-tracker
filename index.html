@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#111418">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Долг">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Остаток долга</title>
+<style>
+  :root {
+    --bg: #111418;
+    --card: #1b2027;
+    --line: #2a313b;
+    --text: #eef1f5;
+    --muted: #8b95a3;
+    --minus: #2fbf71;
+    --plus: #e5534b;
+    --accent: #4c8dff;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; min-height: 100dvh;
+    padding: env(safe-area-inset-top) 16px calc(env(safe-area-inset-bottom) + 16px); }
+
+  header { display: flex; justify-content: space-between; align-items: center; padding: 14px 0 0; }
+  header h1 { font-size: 15px; font-weight: 600; color: var(--muted); margin: 0; letter-spacing: .02em; }
+  .link { background: none; border: 0; color: var(--accent); font-size: 15px; padding: 8px 0; cursor: pointer; }
+
+  .balance { text-align: center; padding: 28px 0 22px; }
+  .balance .label { color: var(--muted); font-size: 14px; }
+  .balance .value { font-size: clamp(40px, 13vw, 64px); font-weight: 700; line-height: 1.1;
+    margin-top: 6px; font-variant-numeric: tabular-nums; word-break: break-all; }
+  .balance .value.zero { color: var(--minus); }
+  .balance .start { color: var(--muted); font-size: 13px; margin-top: 8px; }
+
+  .entry { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
+  .entry input { width: 100%; background: transparent; border: 0; outline: 0; color: var(--text);
+    font-size: 34px; font-weight: 600; text-align: center; padding: 6px 0 12px;
+    font-variant-numeric: tabular-nums; }
+  .entry input::placeholder { color: #4a535f; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .btns button { border: 0; border-radius: 14px; padding: 16px 8px; font-size: 18px; font-weight: 700;
+    color: #fff; cursor: pointer; transition: transform .06s, opacity .15s; }
+  .btns button:active { transform: scale(.97); }
+  .btns button:disabled { opacity: .35; }
+  .btn-minus { background: var(--minus); }
+  .btn-plus { background: var(--plus); }
+  .btns small { display: block; font-size: 12px; font-weight: 500; opacity: .85; margin-top: 2px; }
+
+  .history { margin-top: 22px; flex: 1; }
+  .history-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .history-head h2 { font-size: 14px; color: var(--muted); font-weight: 600; margin: 0; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    padding: 12px 2px; border-bottom: 1px solid var(--line); }
+  li .amt { font-weight: 600; font-variant-numeric: tabular-nums; }
+  li .amt.minus { color: var(--minus); }
+  li .amt.plus { color: var(--plus); }
+  li .amt.set { color: var(--accent); }
+  li .meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  li .after { color: var(--muted); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+  .empty { color: var(--muted); font-size: 14px; padding: 12px 2px; }
+
+  dialog { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 18px;
+    width: min(92vw, 380px); padding: 20px; }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog h3 { margin: 0 0 12px; font-size: 18px; }
+  dialog input { width: 100%; font-size: 24px; padding: 10px 12px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text); outline: 0; }
+  dialog .row { display: flex; gap: 10px; margin-top: 14px; }
+  dialog .row button { flex: 1; padding: 13px; border-radius: 12px; border: 0; font-size: 16px; font-weight: 600; cursor: pointer; }
+  .btn-ok { background: var(--accent); color: #fff; }
+  .btn-cancel { background: var(--line); color: var(--text); }
+  .btn-danger { background: transparent; color: var(--plus); border: 1px solid var(--line) !important; width: 100%;
+    margin-top: 14px; padding: 12px; border-radius: 12px; font-size: 15px; cursor: pointer; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>ОСТАТОК ДОЛГА</h1>
+    <button class="link" id="editBtn">Изменить сумму</button>
+  </header>
+
+  <section class="balance">
+    <div class="label">Осталось</div>
+    <div class="value" id="balance">0</div>
+    <div class="start" id="startInfo"></div>
+  </section>
+
+  <section class="entry">
+    <input id="amount" type="text" inputmode="decimal" placeholder="Сумма" autocomplete="off">
+    <div class="btns">
+      <button class="btn-minus" id="minusBtn" disabled>− Вычесть<small>погасил</small></button>
+      <button class="btn-plus" id="plusBtn" disabled>+ Добавить<small>занял ещё</small></button>
+    </div>
+  </section>
+
+  <section class="history">
+    <div class="history-head">
+      <h2>История</h2>
+      <button class="link" id="undoBtn" hidden>Отменить последнее</button>
+    </div>
+    <ul id="list"></ul>
+  </section>
+
+  <dialog id="setDialog">
+    <h3>Сумма долга</h3>
+    <input id="setInput" type="text" inputmode="decimal" placeholder="Например, 150000" autocomplete="off">
+    <div class="row">
+      <button class="btn-cancel" id="setCancel">Отмена</button>
+      <button class="btn-ok" id="setOk">Сохранить</button>
+    </div>
+    <button class="btn-danger" id="resetBtn">Очистить всё</button>
+  </dialog>
+
+<script>
+  const KEY = 'debt-tracker-v1';
+  const $ = id => document.getElementById(id);
+  let state = load();
+
+  function load() {
+    try { return JSON.parse(localStorage.getItem(KEY)) || { ops: [] }; }
+    catch { return { ops: [] }; }
+  }
+  function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+
+  // Деньги храним в копейках (целые числа), чтобы не было ошибок округления
+  function parse(str) {
+    const s = String(str).replace(/\s/g, '').replace(',', '.');
+    if (!/^\d*\.?\d{0,2}$/.test(s) || s === '' || s === '.') return null;
+    const v = Math.round(parseFloat(s) * 100);
+    return v > 0 ? v : null;
+  }
+  const fmt = c => (c / 100).toLocaleString('ru-RU', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
+  const fmtDate = t => new Date(t).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+  function balanceAfterEach() {
+    let b = 0;
+    return state.ops.map(op => {
+      if (op.type === 'set') b = op.v;
+      else if (op.type === 'minus') b -= op.v;
+      else b += op.v;
+      return b;
+    });
+  }
+
+  function render() {
+    const after = balanceAfterEach();
+    const bal = after.length ? after[after.length - 1] : 0;
+    const el = $('balance');
+    el.textContent = (bal < 0 ? '−' : '') + fmt(Math.abs(bal));
+    el.classList.toggle('zero', state.ops.length > 0 && bal <= 0);
+
+    const lastSet = [...state.ops].reverse().find(o => o.type === 'set');
+    $('startInfo').textContent = lastSet ? `Начальная сумма: ${fmt(lastSet.v)}` : 'Нажмите «Изменить сумму», чтобы задать долг';
+
+    const list = $('list');
+    list.innerHTML = '';
+    if (!state.ops.length) {
+      list.innerHTML = '<div class="empty">Пока пусто</div>';
+    }
+    for (let i = state.ops.length - 1; i >= 0; i--) {
+      const op = state.ops[i];
+      const li = document.createElement('li');
+      const sign = op.type === 'minus' ? '−' : op.type === 'plus' ? '+' : '=';
+      li.innerHTML = `<div><div class="amt ${op.type}">${sign} ${fmt(op.v)}</div><div class="meta">${fmtDate(op.t)}</div></div>
+        <div class="after">остаток<br>${(after[i] < 0 ? '−' : '') + fmt(Math.abs(after[i]))}</div>`;
+      list.appendChild(li);
+    }
+    $('undoBtn').hidden = !state.ops.length;
+    updateButtons();
+  }
+
+  function updateButtons() {
+    const ok = parse($('amount').value) !== null;
+    $('minusBtn').disabled = !ok;
+    $('plusBtn').disabled = !ok;
+  }
+
+  function addOp(type, v) {
+    state.ops.push({ type, v, t: Date.now() });
+    save();
+    render();
+  }
+
+  function apply(type) {
+    const v = parse($('amount').value);
+    if (v === null) return;
+    addOp(type, v);
+    $('amount').value = '';
+    updateButtons();
+    if (navigator.vibrate) navigator.vibrate(15);
+  }
+
+  $('amount').addEventListener('input', updateButtons);
+  $('amount').addEventListener('keydown', e => { if (e.key === 'Enter') apply('minus'); });
+  $('minusBtn').onclick = () => apply('minus');
+  $('plusBtn').onclick = () => apply('plus');
+
+  $('undoBtn').onclick = () => {
+    if (!state.ops.length) return;
+    if (!confirm('Отменить последнюю операцию?')) return;
+    state.ops.pop(); save(); render();
+  };
+
+  const dlg = $('setDialog');
+  $('editBtn').onclick = () => { $('setInput').value = ''; dlg.showModal(); setTimeout(() => $('setInput').focus(), 50); };
+  $('setCancel').onclick = () => dlg.close();
+  $('setOk').onclick = () => {
+    const v = parse($('setInput').value);
+    if (v === null) { $('setInput').focus(); return; }
+    addOp('set', v); dlg.close();
+  };
+  $('setInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('setOk').click(); });
+  $('resetBtn').onclick = () => {
+    if (!confirm('Удалить сумму и всю историю?')) return;
+    state = { ops: [] }; save(); render(); dlg.close();
+  };
+
+  render();
+</script>
+</body>
+</html>
